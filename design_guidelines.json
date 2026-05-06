@@ -1,0 +1,107 @@
+{
+  "project_name": "Broadcast Control Room (BCR) Studio",
+  "theme": "dark",
+  "archetype": "Archetype 2: The Performance Pro (Adapted for Tactical Broadcast UI)",
+  "design_philosophy": "Operator-grade, dense information, status indicators (ON-AIR red, PREVIEW green), monitoring vibes. High visual impact with minimal cognitive load for 24/7 live production environments.",
+  "colors": {
+    "background_base": "#0A0A0A",
+    "surface": "#121214",
+    "surface_elevated": "#18181B",
+    "border": "#27272A",
+    "primary": "#007AFF", 
+    "primary_hover": "#0056b3",
+    "on_air": "#FF3B30", 
+    "preview": "#22C55E", 
+    "warning": "#F59E0B", 
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "text_tertiary": "#71717A"
+  },
+  "typography": {
+    "families": {
+      "heading": "IBM Plex Sans, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scales": {
+      "h1": "text-2xl font-bold tracking-tight",
+      "h2": "text-xl font-semibold tracking-tight",
+      "h3": "text-lg font-semibold",
+      "body": "text-sm",
+      "small": "text-xs font-medium uppercase tracking-[0.1em]",
+      "timecode": "text-2xl font-mono font-bold tracking-widest"
+    }
+  },
+  "layout_and_spacing": {
+    "strategy": "The 'Control Room' Grid (Mode B). Dense, compact spacing to maximize screen real estate.",
+    "gap": "gap-2 to gap-4",
+    "padding": "p-2 to p-4",
+    "border_radius": "rounded-sm (2px to 4px max) for tactical, sharp edges",
+    "panels": "Docked, resizable split-screen panels (Preview left, Output right), surround with multiviewers."
+  },
+  "surface_strategies": {
+    "type": "Grid Borders (The Technical Look)",
+    "rules": "Expose the skeleton. Visible grids. 1px solid borders (`border-border`) with flat dark backgrounds. No soft shadows. Use sharp inner highlights or strokes."
+  },
+  "components": {
+    "buttons": "Tactile, blocky. Active states must be extremely visible. 'ON AIR' button must glow red (#FF3B30).",
+    "inputs": "Flat, dark gray background with subtle border. Focus states: ring-1 ring-primary.",
+    "tabs": "Square edges, high contrast active state.",
+    "badges": "Square borders, uppercase mono text for status (LIVE, PREVIEW, OFFLINE)."
+  },
+  "motion": {
+    "strategy": "Minimalist and immediate. Zero bouncy animations. Use instant state changes or very fast fades (100ms) for critical interactions."
+  },
+  "icons": {
+    "library": "lucide-react",
+    "style": "Sharp, highly legible at small sizes, stroke-width: 2"
+  },
+  "media_urls": [
+    {
+      "category": "indiana_channel_thumbnails",
+      "description": "Thumbnail placeholders for AURO-TV-01 Indiana Travel TV",
+      "urls": [
+        "https://images.unsplash.com/photo-1657653038900-ec2fda7affcd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTN8MHwxfHNlYXJjaHwxfHxpbmRpYW5hJTIwdHJhdmVsJTIwbmF0dXJlJTIwbGFuZHNjYXBlfGVufDB8fHx8MTc3ODEwNjcwNXww&ixlib=rb-4.1.0&q=85",
+        "https://images.pexels.com/photos/5584961/pexels-photo-5584961.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      ]
+    },
+    {
+      "category": "illinois_channel_thumbnails",
+      "description": "Thumbnail placeholders for AURO-TV-02 Illinois Travel TV",
+      "urls": [
+        "https://images.unsplash.com/photo-1689739327362-4fc6129d3c49?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODd8MHwxfHNlYXJjaHwyfHxpbGxpbm9pcyUyMHRyYXZlbCUyMG5hdHVyZSUyMGxhbmRzY2FwZXxlbnwwfHx8fDE3NzgxMDY3MDV8MA&ixlib=rb-4.1.0&q=85",
+        "https://images.pexels.com/photos/10501199/pexels-photo-10501199.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      ]
+    },
+    {
+      "category": "kentucky_channel_thumbnails",
+      "description": "Thumbnail placeholders for AURO-TV-03 Kentucky Travel TV",
+      "urls": [
+        "https://images.unsplash.com/photo-1775480757783-d252fd54a888?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwyfHxrZW50dWNreSUyMHRyYXZlbCUyMG5hdHVyZSUyMGxhbmRzY2FwZXxlbnwwfHx8fDE3NzgxMDY3NDB8MA&ixlib=rb-4.1.0&q=85",
+        "https://images.unsplash.com/photo-1762900630223-7c0bf755b635?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwxfHxrZW50dWNreSUyMHRyYXZlbCUyMG5hdHVyZSUyMGxhbmRzY2FwZXxlbnwwfHx8fDE3NzgxMDY3NDB8MA&ixlib=rb-4.1.0&q=85"
+      ]
+    },
+    {
+      "category": "weather_radar_maps",
+      "description": "Visuals for Weather Studio radar overlays and Open-Meteo simulations",
+      "urls": [
+        "https://images.unsplash.com/photo-1630260667842-830a17d12ec9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwzfHx3ZWF0aGVyJTIwcmFkYXIlMjBzdG9ybSUyMG1hcHxlbnwwfHx8fDE3NzgxMDY3MDV8MA&ixlib=rb-4.1.0&q=85",
+        "https://images.unsplash.com/photo-1630260655695-cabd562b720a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHx3ZWF0aGVyJTIwcmFkYXIlMjBzdG9ybSUyMG1hcHxlbnwwfHx8fDE3NzgxMDY3MDV8MA&ixlib=rb-4.1.0&q=85"
+      ]
+    }
+  ],
+  "accessibility_and_interactions": {
+    "testing": "All interactive and key informational elements MUST include `data-testid` attributes in kebab-case based on roles.",
+    "contrast": "Ensure pure white text on deep obsidian. Avoid gray text on gray backgrounds.",
+    "focus": "High contrast ring focus (e.g., ring-2 ring-primary offset-2 offset-background)."
+  },
+  "instructions_to_main_agent": [
+    "Build a dense, dark-themed operator dashboard mimicking professional tools like vMix or TriCaster.",
+    "Utilize a layout prioritizing split screens: Preview (Left/Green) and Output/Program (Right/Red).",
+    "Implement tight grids (gap-2, p-2) across panels (Media Library, Playout, Studio One).",
+    "Use monospace fonts for any time-related data or precise system statuses (JetBrains Mono).",
+    "Avoid large empty spaces; every pixel must be utilized as in a 'Control Room' grid.",
+    "Use the provided image URLs as thumbnail placeholders for the travel channels and weather radar maps.",
+    "Target .js component files, using Javascript."
+  ]
+}
