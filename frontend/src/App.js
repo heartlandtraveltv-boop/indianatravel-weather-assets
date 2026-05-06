@@ -1,54 +1,38 @@
-import { useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { StoreProvider } from "@/lib/store";
+import Layout from "@/components/Layout";
+import Dashboard from "@/pages/Dashboard";
+import Channels from "@/pages/Channels";
+import StudioOne from "@/pages/StudioOne";
+import Playout from "@/pages/Playout";
+import Schedule from "@/pages/Schedule";
+import MediaLibrary from "@/pages/MediaLibrary";
+import RssFeeds from "@/pages/RssFeeds";
+import Weather from "@/pages/Weather";
+import EmergencyAlerts from "@/pages/EmergencyAlerts";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
-
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
+export default function App() {
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
-
-function App() {
-  return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+    <div className="App dark">
+      <StoreProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/channels" element={<Channels />} />
+              <Route path="/studio" element={<StudioOne />} />
+              <Route path="/playout" element={<Playout />} />
+              <Route path="/schedule" element={<Schedule />} />
+              <Route path="/media" element={<MediaLibrary />} />
+              <Route path="/rss" element={<RssFeeds />} />
+              <Route path="/weather" element={<Weather />} />
+              <Route path="/alerts" element={<EmergencyAlerts />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </StoreProvider>
     </div>
   );
 }
-
-export default App;
