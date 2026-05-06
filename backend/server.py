@@ -806,7 +806,10 @@ async def stream_start(channel_id: str, body: Dict[str, Any] = None):
     # Resolve media path
     from scheduler import ChannelWorker
     worker = ChannelWorker(channel_id, db)
-    input_path = await worker._resolve_program_path(program)
+    try:
+        input_path = await worker._resolve_program_path(program)
+    except Exception as e:
+        raise HTTPException(400, f"cannot resolve program media: {e}")
     if not input_path:
         raise HTTPException(400, "cannot resolve program media (mega link or node missing)")
     burn_text = body.get("burn_text")

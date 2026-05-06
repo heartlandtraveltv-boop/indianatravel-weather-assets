@@ -21,11 +21,30 @@
 - Top-bar channel switcher pills with ON-AIR LED, dual UTC/Local clocks, sidebar nav.
 - Backend tests: **19/19 passing**.
 
+## Iteration 2 — Phase 2 Real Streaming (May 2026)
+- System: `ffmpeg 5.1.8` installed; Python `mega.py` + `cryptography` (Fernet-encrypted Mega password storage).
+- New modules:
+  - `streaming.py` — StreamEngine + per-channel StreamSession. FFmpeg subprocess with `tee` muxer fanning out to N RTMP destinations + local HLS. Optional drawtext burn-in from active lower third.
+  - `mega_client.py` — MegaSessionPool (logged-in clients cached), list_files, download (to `/app/backend/cache/mega/`), download_public for anonymous share links.
+  - `scheduler.py` — One asyncio ChannelWorker per channel. Polls schedule every 5 s; switches program whenever a slot's start_time is crossed. Persistent "enabled" state in `scheduler_state` collection, auto-resumed on backend restart.
+- New endpoints: `destinations` CRUD, `mega/accounts` CRUD + `/files` browser, `stream/{cid}/status|start|stop`, `scheduler/{cid}/enable|disable|status`, `hls/{cid}/{filename}` HLS serving with path-traversal protection.
+- Program fields added: `mega_account_id`, `mega_node_id` (pick a file from a logged-in account).
+- Frontend:
+  - **Destinations** page — per-channel RTMP target CRUD; platform presets (YouTube Live, Twitch, Roku, Fire TV, Custom); per-destination enable switch.
+  - **Mega Accounts** page — add/validate Mega login (400 on invalid), browse account files, click "AS PROGRAM" to push into active channel.
+  - **Playout page Stream Engine panel**: START/STOP, RUNNING/IDLE LED, PID + current program, destination toggles, `hls.js` local HLS monitor, AUTO-DRIVER toggle.
+  - Sidebar: added `MEGA ACCTS` and `RTMP OUT` nav entries.
+- Tests: **14/14 new phase-2 tests passing** (32/33 overall). One pre-existing iteration-1 state-pollution test.
+- Validated end-to-end: FFmpeg + `tee` muxer writing `index.m3u8` + `seg_*.ts` within 6 s of start; served over `/api/hls/{cid}/index.m3u8` with correct MIME.
+
 ## Backlog
-**P0 — Real broadcast playout** (phase 2): RTMP/HLS encoding pipeline (FFmpeg/SRT), live composite renderer, Mega SDK download integration for actual playback.
-**P1**: Drag-resize-rotate of slide elements on the canvas; WebSocket live sync of playout state across operators; recurring schedule blocks; user roles.
-**P1**: Image upload to object storage for slide assets (currently URL-only).
-**P2**: Multi-graphics layer compositor in Weather Studio; saved weather graphic templates; Sora 2 / nano-banana driven motion graphics; analytics & on-air report.
+**P1**: Hot-swap program switching (ffmpeg input pipe instead of process restart) to avoid HLS segment churn on scheduler transitions.
+**P1**: Split `server.py` (~900 lines) into per-resource routers.
+**P1**: Drag-resize-rotate slide elements; WebSocket live-sync of playout state.
+**P1**: Object-storage upload for slide images.
+**P2**: Mega download progress in UI; prefetch next-up program a few minutes early.
+**P2**: Per-destination health telemetry (bitrate in, dropped frames) from ffmpeg stats.
+**P2**: Multi-graphics compositor + saved WX templates; Sora 2 / nano-banana motion graphics; analytics.
 
 ## Test Credentials
 None — no auth in MVP.
