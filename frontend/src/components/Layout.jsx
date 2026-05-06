@@ -2,7 +2,8 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useStore } from "@/lib/store";
 import {
   LayoutGrid, Radio, Clapperboard, MonitorPlay, CalendarClock,
-  FolderInput, Rss, CloudLightning, Siren, Activity
+  FolderInput, Rss, CloudLightning, Siren, Activity,
+  Satellite, Cloud
 } from "lucide-react";
 
 const nav = [
@@ -12,6 +13,8 @@ const nav = [
   { to: "/playout", label: "PLAYOUT", icon: MonitorPlay, key: "playout" },
   { to: "/schedule", label: "SCHEDULE", icon: CalendarClock, key: "schedule" },
   { to: "/media", label: "MEDIA LIB", icon: FolderInput, key: "media" },
+  { to: "/mega", label: "MEGA ACCTS", icon: Cloud, key: "mega" },
+  { to: "/destinations", label: "RTMP OUT", icon: Satellite, key: "destinations" },
   { to: "/rss", label: "RSS FEEDS", icon: Rss, key: "rss" },
   { to: "/weather", label: "WEATHER", icon: CloudLightning, key: "weather" },
   { to: "/alerts", label: "EAS ALERTS", icon: Siren, key: "alerts" },

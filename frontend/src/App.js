@@ -11,6 +11,8 @@ import MediaLibrary from "@/pages/MediaLibrary";
 import RssFeeds from "@/pages/RssFeeds";
 import Weather from "@/pages/Weather";
 import EmergencyAlerts from "@/pages/EmergencyAlerts";
+import Destinations from "@/pages/Destinations";
+import MegaAccounts from "@/pages/MegaAccounts";
 
 export default function App() {
   return (
@@ -26,6 +28,8 @@ export default function App() {
               <Route path="/playout" element={<Playout />} />
               <Route path="/schedule" element={<Schedule />} />
               <Route path="/media" element={<MediaLibrary />} />
+              <Route path="/mega" element={<MegaAccounts />} />
+              <Route path="/destinations" element={<Destinations />} />
               <Route path="/rss" element={<RssFeeds />} />
               <Route path="/weather" element={<Weather />} />
               <Route path="/alerts" element={<EmergencyAlerts />} />

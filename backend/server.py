@@ -4,6 +4,7 @@ AURO Broadcast Control Room (BCR) — Backend
 Schedule, RSS, Weather, Emergency Alerts.
 """
 from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -19,6 +20,10 @@ import httpx
 import feedparser
 import asyncio
 
+from streaming import engine as stream_engine, HLS_BASE
+from mega_client import pool as mega_pool, encrypt_password, decrypt_password
+from scheduler import Scheduler
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -28,6 +33,8 @@ db = client[os.environ['DB_NAME']]
 
 app = FastAPI(title="AURO BCR API")
 api = APIRouter(prefix="/api")
+
+scheduler: Optional[Scheduler] = None  # initialized on startup
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -69,6 +76,8 @@ class Program(BaseModel):
     channel_id: Optional[str] = None
     mega_link: Optional[str] = ""
     mega_id: Optional[str] = ""
+    mega_account_id: Optional[str] = None
+    mega_node_id: Optional[str] = None
     duration_seconds: int = 0
     thumbnail: Optional[str] = ""
     description: Optional[str] = ""
@@ -80,6 +89,8 @@ class ProgramCreate(BaseModel):
     channel_id: Optional[str] = None
     mega_link: Optional[str] = ""
     mega_id: Optional[str] = ""
+    mega_account_id: Optional[str] = None
+    mega_node_id: Optional[str] = None
     duration_seconds: int = 0
     thumbnail: Optional[str] = ""
     description: Optional[str] = ""
@@ -647,6 +658,204 @@ async def stats():
     }
 
 
+# ==================== PHASE 2: STREAMING ENGINE =====================
+
+class Destination(BaseModel):
+    id: str = Field(default_factory=new_id)
+    channel_id: str
+    label: str
+    type: str = "custom"  # youtube_live | twitch | roku | firetv | custom
+    rtmp_url: str
+    stream_key: Optional[str] = ""
+    enabled: bool = True
+    created_at: str = Field(default_factory=now_iso)
+
+
+class DestinationCreate(BaseModel):
+    channel_id: str
+    label: str
+    type: str = "custom"
+    rtmp_url: str
+    stream_key: Optional[str] = ""
+    enabled: bool = True
+
+
+class MegaAccount(BaseModel):
+    id: str = Field(default_factory=new_id)
+    label: str
+    email: str
+    # password_enc is stored encrypted; never returned in plain form
+    password_enc: str
+    created_at: str = Field(default_factory=now_iso)
+
+
+class MegaAccountCreate(BaseModel):
+    label: str
+    email: str
+    password: str
+
+
+class MegaAccountPublic(BaseModel):
+    id: str
+    label: str
+    email: str
+    created_at: str
+
+
+# ----- Destinations -----
+@api.get("/destinations", response_model=List[Destination])
+async def list_destinations(channel_id: Optional[str] = None):
+    q = {"channel_id": channel_id} if channel_id else {}
+    return await db.destinations.find(q, {"_id": 0}).to_list(500)
+
+
+@api.post("/destinations", response_model=Destination)
+async def create_destination(payload: DestinationCreate):
+    d = Destination(**payload.model_dump())
+    await db.destinations.insert_one(d.model_dump())
+    return d
+
+
+@api.put("/destinations/{did}", response_model=Destination)
+async def update_destination(did: str, payload: Dict[str, Any]):
+    payload.pop("_id", None); payload.pop("id", None)
+    res = await db.destinations.update_one({"id": did}, {"$set": payload})
+    if res.matched_count == 0:
+        raise HTTPException(404, "Destination not found")
+    return await db.destinations.find_one({"id": did}, {"_id": 0})
+
+
+@api.delete("/destinations/{did}")
+async def delete_destination(did: str):
+    await db.destinations.delete_one({"id": did})
+    return {"ok": True}
+
+
+# ----- Mega accounts -----
+@api.get("/mega/accounts", response_model=List[MegaAccountPublic])
+async def list_mega_accounts():
+    docs = await db.mega_accounts.find({}, {"_id": 0, "password_enc": 0}).to_list(100)
+    return docs
+
+
+@api.post("/mega/accounts", response_model=MegaAccountPublic)
+async def create_mega_account(payload: MegaAccountCreate):
+    # validate login synchronously in thread
+    loop = asyncio.get_event_loop()
+
+    def _try():
+        from mega import Mega
+        Mega().login(payload.email, payload.password)
+    try:
+        await loop.run_in_executor(None, _try)
+    except Exception as e:
+        raise HTTPException(400, f"Mega login failed: {e}")
+    acct = MegaAccount(label=payload.label, email=payload.email,
+                       password_enc=encrypt_password(payload.password))
+    await db.mega_accounts.insert_one(acct.model_dump())
+    return MegaAccountPublic(id=acct.id, label=acct.label,
+                             email=acct.email, created_at=acct.created_at)
+
+
+@api.delete("/mega/accounts/{aid}")
+async def delete_mega_account(aid: str):
+    mega_pool.drop(aid)
+    await db.mega_accounts.delete_one({"id": aid})
+    return {"ok": True}
+
+
+@api.get("/mega/accounts/{aid}/files")
+async def list_mega_files(aid: str):
+    acct = await db.mega_accounts.find_one({"id": aid}, {"_id": 0})
+    if not acct:
+        raise HTTPException(404, "Mega account not found")
+    try:
+        client = await mega_pool.get_client(
+            acct["id"], acct["email"], decrypt_password(acct["password_enc"]))
+        items = await mega_pool.list_files(client)
+        return {"account_id": aid, "items": items}
+    except Exception as e:
+        raise HTTPException(500, f"Mega list error: {e}")
+
+
+# ----- Stream control -----
+@api.get("/stream/{channel_id}/status")
+async def stream_status(channel_id: str):
+    st = stream_engine.status(channel_id)
+    st["scheduler"] = scheduler.status(channel_id) if scheduler else None
+    return st
+
+
+@api.post("/stream/{channel_id}/start")
+async def stream_start(channel_id: str, body: Dict[str, Any] = None):
+    body = body or {}
+    program_id = body.get("program_id")
+    if not program_id:
+        # fall back to channel.on_air_program_id
+        ch = await db.channels.find_one({"id": channel_id}, {"_id": 0})
+        program_id = ch.get("on_air_program_id") if ch else None
+    if not program_id:
+        raise HTTPException(400, "program_id required (none on-air)")
+    program = await db.programs.find_one({"id": program_id}, {"_id": 0})
+    if not program:
+        raise HTTPException(404, "program not found")
+    dests = await db.destinations.find(
+        {"channel_id": channel_id, "enabled": True}, {"_id": 0}).to_list(50)
+    if not dests:
+        raise HTTPException(400, "no enabled destinations for channel")
+    # Resolve media path
+    from scheduler import ChannelWorker
+    worker = ChannelWorker(channel_id, db)
+    input_path = await worker._resolve_program_path(program)
+    if not input_path:
+        raise HTTPException(400, "cannot resolve program media (mega link or node missing)")
+    burn_text = body.get("burn_text")
+    await stream_engine.start(channel_id, input_path, dests,
+                              program["title"], burn_text)
+    await db.channels.update_one(
+        {"id": channel_id},
+        {"$set": {"on_air_program_id": program_id, "status": "ON_AIR"}})
+    return stream_engine.status(channel_id)
+
+
+@api.post("/stream/{channel_id}/stop")
+async def stream_stop(channel_id: str):
+    st = await stream_engine.stop(channel_id)
+    await db.channels.update_one(
+        {"id": channel_id}, {"$set": {"status": "OFFLINE"}})
+    return st
+
+
+# ----- Scheduler auto-driver -----
+@api.post("/scheduler/{channel_id}/enable")
+async def enable_scheduler(channel_id: str):
+    return await scheduler.enable(channel_id)
+
+
+@api.post("/scheduler/{channel_id}/disable")
+async def disable_scheduler(channel_id: str):
+    return await scheduler.disable(channel_id)
+
+
+@api.get("/scheduler/{channel_id}/status")
+async def scheduler_status(channel_id: str):
+    return scheduler.status(channel_id)
+
+
+# ----- HLS serving -----
+@api.get("/hls/{channel_id}/{filename:path}")
+async def serve_hls(channel_id: str, filename: str):
+    # sanitize
+    if ".." in filename or "/" in filename:
+        raise HTTPException(400, "invalid path")
+    fp = HLS_BASE / channel_id / filename
+    if not fp.exists():
+        raise HTTPException(404, "hls file missing")
+    media_type = "application/vnd.apple.mpegurl" if filename.endswith(".m3u8") else "video/mp2t"
+    return FileResponse(str(fp), media_type=media_type,
+                        headers={"Cache-Control": "no-cache"})
+
+
 app.include_router(api)
 app.add_middleware(
     CORSMiddleware,
@@ -659,9 +868,18 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup():
+    global scheduler
+    scheduler = Scheduler(db)
     await seed_channels()
+    # Re-enable scheduler workers that were enabled before the process restarted
+    saved = await db.scheduler_state.find({"enabled": True}, {"_id": 0}).to_list(100)
+    for s in saved:
+        await scheduler.enable(s["channel_id"])
 
 
 @app.on_event("shutdown")
 async def shutdown():
+    await stream_engine.stop_all()
+    if scheduler:
+        await scheduler.shutdown()
     client.close()

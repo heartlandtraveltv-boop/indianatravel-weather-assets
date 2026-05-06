@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronsRight, Power, Siren, Captions } from "lucide-react";
 import { toast } from "sonner";
+import StreamEnginePanel from "@/components/StreamEnginePanel";
 
 function CanvasPreview({ slide, program, channel, lowerThird, alert: alrt, label }) {
   // Picks up active slide / lower third / alert and renders a 16:9 preview
@@ -165,6 +166,11 @@ export default function Playout() {
                 className="rounded-none h-9 px-6 bg-[#FF3B30] hover:bg-[#dc2f26] font-mono tracking-[0.25em] font-bold">
           <ChevronsRight className="w-4 h-4 mr-1" />TAKE
         </Button>
+      </div>
+
+      {/* Stream Engine (FFmpeg + HLS) */}
+      <div className="col-span-12">
+        <StreamEnginePanel channel={activeChannel} programs={programs} />
       </div>
 
       {/* Preview / Program canvases */}

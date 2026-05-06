@@ -1,0 +1,45 @@
+{
+  "summary": "Phase-2 streaming backend testing complete. 14/14 new phase-2 tests pass covering destinations CRUD (all 5 types: youtube_live/twitch/roku/firetv/custom), Mega negative-credentials 400, MegaAccountPublic password redaction, stream status/start/stop, scheduler enable/disable, HLS 404 + path-traversal block, Program model accepting mega_account_id/mega_node_id, and an in-process end-to-end ffmpeg → HLS pipeline that produced .m3u8 + seg_*.ts under /app/backend/static/hls within 8s. 32/33 total pytest cases pass overall.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/stream/{cid}/start", "issue": "When destinations exist but mega_link is invalid (cannot be parsed by mega.py), download_public raises an unhandled IndexError and FastAPI returns 500 instead of a 400 with a clean 'cannot resolve program media' message. Wrap _resolve_program_path call (server.py:809 / mega_client.py:112) in try/except and raise HTTPException(400)."},
+      {"endpoint": "DELETE /api/mega/accounts/{aid}", "issue": "Idempotent — returns 200 {ok: true} even for non-existent ids. Consistent with other deletes but not REST-correct."},
+      {"endpoint": "GET /api/hls/{cid}/{filename:path}", "issue": "filename:path with embedded '/' is rejected by sanitizer (good), but the response is 400 only when '..' present. Multi-segment paths return 404. Both block traversal effectively."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_phase2_streaming.py",
+    "/app/backend/tests/test_auro_bcr.py",
+    "/app/test_reports/pytest/phase2_results.xml",
+    "/app/test_reports/pytest/all_results.xml"
+  ],
+  "action_items": [
+    "FIX (low priority): wrap worker._resolve_program_path() in server.stream_start try/except → 400 'cannot resolve program media' instead of bubbling 500 from mega.py IndexError on malformed links.",
+    "FIX (pre-existing, NOT phase-2): test_auro_bcr.py::test_playout_take is non-idempotent across runs — once program_program_id has been set to 'prog-preview-123', subsequent TAKE swaps make preview_program_id == 'prog-preview-123' again and the assertion `preview_program_id != 'prog-preview-123'` fails. Test must reset playout state in setup or use unique program ids per run. (Iteration 1 reported 19/19 because the state was clean then.)"
+  ],
+  "critical_code_review_comments": [
+    "streaming.py StreamSession._build_cmd: tee output for an enabled destination with empty rtmp_url is silently skipped — good. But a destination with non-empty rtmp_url and empty stream_key still emits the URL with no key (just 'rtmp://host/live'). Fine for some providers but should be documented.",
+    "scheduler.ChannelWorker is instantiated per-request inside server.stream_start just to call _resolve_program_path — this couples HTTP layer with worker. Consider extracting _resolve_program_path into a stand-alone helper module.",
+    "server.py is now ~880 lines. Strong candidate to split into routers/{channels,programs,slides,rss,schedule,alerts,playout,weather,destinations,mega,stream,scheduler,hls}.py.",
+    "MegaSessionPool._lock serializes ALL get_client calls across all accounts — login of one account blocks list_files of another. Consider per-account locks.",
+    "stream_start does not validate that program['mega_link'] (or mega_account_id/node) is present BEFORE checking destinations; reorder so the cheap validation happens first and we never log/attempt downloads when destinations would have rejected anyway.",
+    "Fernet key is read from env at import time; if FERNET_KEY missing, encrypt_password silently returns plaintext (mega_client.py:19). Should fail fast on startup if running in production.",
+    "HLS sanitization checks for '..' and '/' in filename, but does not check for backslash or null bytes. Acceptable on Linux but worth hardening with `Path(filename).name == filename`.",
+    "scheduler.ChannelWorker._tick polls every 5s and calls engine.start (which calls stop+restart) unconditionally on program change — fine, but stops/starts cause HLS segment churn. Consider hot-swap via ffmpeg input pipe in future."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase2_streaming.py"
+  ],
+  "success_rate": {
+    "backend": "97% (32/33 — 14/14 phase-2 + 18/19 phase-1; 1 pre-existing state-pollution failure)",
+    "frontend": "not_tested"
+  },
+  "test_credentials": "No real Mega credentials used. Negative test uses bad@invalid.tld / x — confirmed 400 'Mega login failed'.",
+  "seed_data_creation": "Tests create TEST_* prefixed destinations, programs and channels and clean them up. End-to-end ffmpeg test creates /tmp/test_input.mp4 via lavfi if missing, and uses ephemeral channel id 'e2e-{ts}' under /app/backend/static/hls/ (not cleaned but harmless).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase-2 endpoints all green. /app/backend/tests/test_phase2_streaming.py is the regression suite. ffmpeg E2E test calls streaming.engine.start() in-process (NOT via HTTP) — this is by design because the HTTP /stream/start path requires a resolvable mega media which we cannot do without real mega creds. If you change the streaming.engine API or HLS_BASE, update the test. The 500-on-bad-mega-link bug noted under minor backend issues is the only real backend defect; the playout failure is a stale-state test-design issue from iteration 1, not a phase-2 regression.",
+  "rca of the issue": "POST /api/stream/{cid}/start 500 RCA: server.stream_start (server.py:806-811) computes input_path = await worker._resolve_program_path(program). When program has only mega_link and the link fails mega.py's regex (e.g. 'https://mega.nz/file/ABC123!key' is too short for the 8-char file_id pattern), mega.py raises IndexError from _parse_url. _resolve_program_path does not catch; FastAPI converts to 500. Mitigation: try: input_path = ...; except Exception as e: raise HTTPException(400, f'cannot resolve program media: {e}'). Reproduction: see test_phase2_streaming::test_stream_start_no_destinations_returns_400 history when destinations were left over on the seeded channel (cid=70214bde…). Test is now isolated to a fresh channel."
+}

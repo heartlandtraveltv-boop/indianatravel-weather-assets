@@ -58,4 +58,23 @@ export const api = {
   radarInfo: () => http.get("/weather/radar-tile").then(r => r.data),
   // stats
   stats: () => http.get("/stats").then(r => r.data),
+  // destinations (phase 2)
+  listDestinations: (channel_id) => http.get("/destinations", { params: { channel_id } }).then(r => r.data),
+  createDestination: (d) => http.post("/destinations", d).then(r => r.data),
+  updateDestination: (id, d) => http.put(`/destinations/${id}`, d).then(r => r.data),
+  deleteDestination: (id) => http.delete(`/destinations/${id}`).then(r => r.data),
+  // mega accounts
+  listMegaAccounts: () => http.get("/mega/accounts").then(r => r.data),
+  createMegaAccount: (d) => http.post("/mega/accounts", d).then(r => r.data),
+  deleteMegaAccount: (id) => http.delete(`/mega/accounts/${id}`).then(r => r.data),
+  listMegaFiles: (id) => http.get(`/mega/accounts/${id}/files`).then(r => r.data),
+  // stream engine
+  streamStatus: (cid) => http.get(`/stream/${cid}/status`).then(r => r.data),
+  streamStart: (cid, body) => http.post(`/stream/${cid}/start`, body || {}).then(r => r.data),
+  streamStop: (cid) => http.post(`/stream/${cid}/stop`).then(r => r.data),
+  // scheduler auto-driver
+  schedulerEnable: (cid) => http.post(`/scheduler/${cid}/enable`).then(r => r.data),
+  schedulerDisable: (cid) => http.post(`/scheduler/${cid}/disable`).then(r => r.data),
+  schedulerStatus: (cid) => http.get(`/scheduler/${cid}/status`).then(r => r.data),
+  hlsUrl: (cid) => `${API}/hls/${cid}/index.m3u8`,
 };
