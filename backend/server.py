@@ -78,6 +78,7 @@ class Program(BaseModel):
     mega_id: Optional[str] = ""
     mega_account_id: Optional[str] = None
     mega_node_id: Optional[str] = None
+    local_path: Optional[str] = None  # bypass mega — direct local file
     duration_seconds: int = 0
     thumbnail: Optional[str] = ""
     description: Optional[str] = ""
@@ -91,6 +92,7 @@ class ProgramCreate(BaseModel):
     mega_id: Optional[str] = ""
     mega_account_id: Optional[str] = None
     mega_node_id: Optional[str] = None
+    local_path: Optional[str] = None
     duration_seconds: int = 0
     thumbnail: Optional[str] = ""
     description: Optional[str] = ""
@@ -857,6 +859,95 @@ async def serve_hls(channel_id: str, filename: str):
     media_type = "application/vnd.apple.mpegurl" if filename.endswith(".m3u8") else "video/mp2t"
     return FileResponse(str(fp), media_type=media_type,
                         headers={"Cache-Control": "no-cache"})
+
+
+# ----- Demo seeder: generates a test clip + program + destination + 90-min schedule -----
+DEMO_CLIP_PATH = "/app/backend/cache/demo_clip.mp4"
+
+
+@api.post("/demo/seed/{channel_id}")
+async def seed_demo(channel_id: str):
+    """Seed a runnable demo schedule on a channel — no Mega, no YT key required."""
+    ch = await db.channels.find_one({"id": channel_id}, {"_id": 0})
+    if not ch:
+        raise HTTPException(404, "channel not found")
+    # 1) generate demo clip if missing (2 min, color bars + tone)
+    if not os.path.exists(DEMO_CLIP_PATH):
+        os.makedirs(os.path.dirname(DEMO_CLIP_PATH), exist_ok=True)
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", f"testsrc2=size=1280x720:rate=30,format=yuv420p",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100",
+            "-t", "120",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest", DEMO_CLIP_PATH,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        )
+        _, err = await proc.communicate()
+        if proc.returncode != 0:
+            raise HTTPException(500, f"clip generation failed: {err.decode()[:200]}")
+
+    # 2) program with local_path (bypasses mega)
+    prog = Program(
+        title=f"AURO Demo Test Pattern — {ch['code']}",
+        channel_id=channel_id,
+        local_path=DEMO_CLIP_PATH,
+        duration_seconds=120,
+        description="Auto-generated 2-minute color bars + 440Hz tone for pipeline validation.",
+    )
+    await db.programs.insert_one(prog.model_dump())
+
+    # 3) destination — local HLS only (no RTMP key needed)
+    existing = await db.destinations.find_one(
+        {"channel_id": channel_id, "label": "Demo HLS Only"}, {"_id": 0})
+    if not existing:
+        d = Destination(channel_id=channel_id, label="Demo HLS Only",
+                        type="custom", rtmp_url="", stream_key="", enabled=True)
+        await db.destinations.insert_one(d.model_dump())
+
+    # 4) schedule: 6 back-to-back 2-minute slots starting 10 sec from now
+    from datetime import timedelta
+    base = datetime.now(timezone.utc) + timedelta(seconds=10)
+    slots = []
+    for i in range(6):
+        s = ScheduleItem(
+            channel_id=channel_id,
+            program_id=prog.id,
+            program_title=prog.title,
+            start_time=(base + timedelta(minutes=i * 2)).isoformat(),
+            end_time=(base + timedelta(minutes=(i + 1) * 2)).isoformat(),
+            notes="demo seed",
+        )
+        slots.append(s.model_dump())
+    await db.schedule.insert_many(slots)
+
+    return {
+        "channel_id": channel_id,
+        "channel_code": ch["code"],
+        "demo_program_id": prog.id,
+        "demo_clip": DEMO_CLIP_PATH,
+        "destination": "Demo HLS Only (rtmp_url empty — HLS monitor only)",
+        "schedule_slots": len(slots),
+        "schedule_window_minutes": 12,
+        "next_steps": [
+            "Open /playout, select this channel.",
+            "Click START STREAM (manual) — encodes the demo clip and HLS monitor populates in ~6s.",
+            "OR click AUTO ON — scheduler will auto-start in ~10s and rotate slots every 2 minutes.",
+            "Add real YouTube key in /destinations to simulcast to YT Live alongside the HLS monitor."
+        ],
+    }
+
+
+@api.delete("/demo/seed/{channel_id}")
+async def clear_demo(channel_id: str):
+    """Remove the demo program + destination + demo schedule slots."""
+    progs = await db.programs.find(
+        {"channel_id": channel_id, "local_path": DEMO_CLIP_PATH}, {"_id": 0}).to_list(50)
+    pids = [p["id"] for p in progs]
+    await db.programs.delete_many({"id": {"$in": pids}})
+    await db.schedule.delete_many({"notes": "demo seed", "channel_id": channel_id})
+    await db.destinations.delete_many({"channel_id": channel_id, "label": "Demo HLS Only"})
+    return {"removed_programs": len(pids), "channel_id": channel_id}
 
 
 app.include_router(api)

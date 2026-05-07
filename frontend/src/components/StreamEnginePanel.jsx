@@ -146,7 +146,7 @@ export default function StreamEnginePanel({ channel, programs }) {
         <div>
           <div className="font-mono text-[10px] tracking-widest text-[#71717A] mb-1">LOCAL HLS MONITOR</div>
           <div className="relative aspect-video bg-black border border-[#27272A] overflow-hidden">
-            {running && showPlayer ? (
+            {running ? (
               <HlsPlayer src={api.hlsUrl(channel.id)} />
             ) : (
               <div className="absolute inset-0 flex items-center justify-center flex-col gap-2 text-[#71717A]">

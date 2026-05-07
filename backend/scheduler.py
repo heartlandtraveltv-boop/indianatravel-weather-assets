@@ -2,6 +2,7 @@
 to whatever program should be on-air right now.
 """
 import asyncio
+import os
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Optional
@@ -106,6 +107,10 @@ class ChannelWorker:
 
     async def _resolve_program_path(self, program: dict) -> Optional[str]:
         """Download from mega if needed and return local path."""
+        # 0) direct local path (used for demo seeds / pre-staged media)
+        local = program.get("local_path")
+        if local and os.path.exists(local):
+            return local
         # 1) logged-in account + node
         acct_id = program.get("mega_account_id")
         node_id = program.get("mega_node_id")
@@ -133,6 +138,9 @@ class Scheduler:
         if not w:
             w = ChannelWorker(channel_id, self.db)
             self.workers[channel_id] = w
+        # reset state so the worker re-evaluates the current schedule slot
+        w.last_program_id = None
+        w.last_error = None
         w.start()
         await self.db.scheduler_state.update_one(
             {"channel_id": channel_id},
